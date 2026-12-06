@@ -122,29 +122,38 @@
     try { return window.Capacitor && window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin(name) : null; }
     catch (e) { return null; }
   }
+  function errMsg(e) {
+    if (!e) return "bilinmeyen hata";
+    return String(e.message || e.errorMessage || (typeof e === "string" ? e : JSON.stringify(e))).slice(0, 140);
+  }
   async function scanText() {
+    var why = "";
     Scanner = Scanner || plugin("BarcodeScanner");
-    var native = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
-    if (native && Scanner) {
+    var isNat = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+    if (!isNat) why = "uygulama kipinde çalışmıyor";
+    else if (!Scanner) why = "tarayıcı eklentisi bulunamadı";
+    else {
       try {
         try {
           var av = await Scanner.isGoogleBarcodeScannerModuleAvailable();
           if (!av.available) {
-            toast("Tarayıcı modülü indiriliyor, birkaç saniye sonra tekrar deneyin.");
-            await Scanner.installGoogleBarcodeScannerModule();
-            return null;
+            try {
+              await Scanner.installGoogleBarcodeScannerModule();
+              toast("Tarayıcı modülü indiriliyor, yarım dakika sonra tekrar deneyin.");
+              return null;
+            } catch (e2) { why = "modül indirilemedi: " + errMsg(e2); throw e2; }
           }
-        } catch (e) { /* kontrol desteklenmiyorsa dogrudan dene */ }
+        } catch (e1) { if (!why) why = ""; }
         var res = await Scanner.scan({ formats: ["QR_CODE"] });
         if (res && res.barcodes && res.barcodes.length) return res.barcodes[0].rawValue || res.barcodes[0].displayValue || "";
-        return null;
+        why = "QR bulunamadı";
       } catch (e) {
-        var m = String(e && e.message || e);
+        var m = errMsg(e);
         if (/cancel/i.test(m)) return null;
-        toast("Kamera açılamadı, metni yapıştırın. (" + m.slice(0, 60) + ")");
+        why = why || m;
       }
     }
-    return pasteText("QR metnini yapıştır");
+    return pasteText(why ? "Kamera açılamadı: " + why : "QR metnini yapıştır");
   }
   function pasteText(title) {
     return new Promise(function (resolve) {
