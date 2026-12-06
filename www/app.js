@@ -14,6 +14,7 @@
     try {
       var d = JSON.parse(localStorage.getItem(KEY) || "{}");
       docs = d.docs || []; orphans = d.orphans || [];
+      docs.forEach(function (x) { if (!x.updatedAt) x.updatedAt = Date.now(); });
       var s = JSON.parse(localStorage.getItem(KEY_S) || "{}");
       for (var k in s) settings[k] = s[k];
     } catch (e) { docs = []; orphans = []; }
@@ -58,7 +59,9 @@
 
   // ---------- Durum ----------
   function kalan(d) { return d.sonTarih ? diffDays(d.sonTarih, today()) : null; }
-  function isOpen(d) { return d.durum !== "Cevaplandı"; }
+  function isOpen(d) { return d.durum !== "Cevaplandı" && d.durum !== "Silindi"; }
+  function alive(d) { return d.durum !== "Silindi"; }
+  function touch(d) { d.updatedAt = Date.now(); d.synced = false; }
   function isLate(d) { var k = kalan(d); return isOpen(d) && k !== null && k < 0; }
 
   function badge(d) {
@@ -95,6 +98,7 @@
       return;
     }
     list = docs.filter(function (d) {
+      if (!alive(d)) return false;
       if (filter === "open" && !isOpen(d)) return false;
       if (filter === "late" && !isLate(d)) return false;
       if (filter === "done" && isOpen(d)) return false;
@@ -180,7 +184,8 @@
     var p = P.parseQr(text);
     if (!P.isValid(p)) { toast("Bu QR bir e-belge doğrulama kodu gibi görünmüyor."); return; }
     var ex = find(p.belgeSayisi);
-    if (ex) { toast("Bu belge zaten kayıtlı."); openDetail(ex.belgeSayisi); return; }
+    if (ex && alive(ex)) { toast("Bu belge zaten kayıtlı."); openDetail(ex.belgeSayisi); return; }
+    if (ex) docs = docs.filter(function (x) { return x !== ex; });
     askNew(p);
   }
   function find(no) { for (var i = 0; i < docs.length; i++) if (docs[i].belgeSayisi === no) return docs[i]; return null; }
@@ -208,7 +213,7 @@
       }
       var d = { idare: p.idare, belgeSayisi: p.belgeSayisi, adres: p.adres, kod: p.kod, pin: p.pin,
         gelisTarihi: gelis, sureGun: gun, sonTarih: son, not: $("newNot").value.trim(),
-        durum: "Bekliyor", cevapBelgeSayisi: "", cevapTarihi: "", synced: false };
+        durum: "Bekliyor", cevapBelgeSayisi: "", cevapTarihi: "", cevapKod: "", cevapPin: "", updatedAt: Date.now(), synced: false };
       docs.push(d); save(); dlg.close(); filter = "open"; markChips(); render();
       toast("Kaydedildi" + (son ? ". Son tarih: " + tr(son) : "."));
       afterChange(d);
@@ -232,6 +237,7 @@
     var p = P.parseQr(text);
     if (!P.isValid(p)) { toast("Bu QR bir e-belge doğrulama kodu gibi görünmüyor."); return; }
     for (var i = 0; i < docs.length; i++) {
+      if (!alive(docs[i])) continue;
       if (docs[i].cevapBelgeSayisi === p.belgeSayisi) { toast("Bu cevap zaten bir evraka bağlı."); openDetail(docs[i].belgeSayisi); return; }
       if (docs[i].belgeSayisi === p.belgeSayisi) { toast("Bu bir gelen evrak; cevap değil."); openDetail(docs[i].belgeSayisi); return; }
     }
@@ -259,7 +265,7 @@
       var d = find(no); if (!d) return;
       dlg.close();
       d.durum = "Cevaplandı"; d.cevapBelgeSayisi = p.belgeSayisi; d.cevapKod = p.kod; d.cevapPin = p.pin;
-      d.cevapTarihi = today(); d.synced = false;
+      d.cevapTarihi = today(); touch(d);
       if (orphanIndex >= 0) orphans.splice(orphanIndex, 1);
       save(); render();
       var geç = d.sonTarih && d.cevapTarihi > d.sonTarih;
@@ -302,19 +308,19 @@
       if ($("dSon") && $("dSon").value !== (d.sonTarih || "")) {
         d.sonTarih = $("dSon").value || null; d.sureGun = d.sonTarih ? diffDays(d.sonTarih, d.gelisTarihi) : null;
       }
-      d.synced = false; save(); dlg.close(); render(); afterChange(d);
+      touch(d); save(); dlg.close(); render(); afterChange(d);
     };
     if ($("dOpen")) $("dOpen").onclick = function () { window.open(d.adres, "_blank"); };
     if ($("dDone")) $("dDone").onclick = function () {
       if (!ask("Cevaplandı olarak işaretlensin mi?", "Cevap belgesi okutulmadan işaretlenecek.")) return;
-      d.durum = "Cevaplandı"; d.cevapTarihi = today(); d.synced = false; save(); dlg.close(); render(); afterChange(d);
+      d.durum = "Cevaplandı"; d.cevapTarihi = today(); touch(d); save(); dlg.close(); render(); afterChange(d);
     };
     if ($("dReopen")) $("dReopen").onclick = function () {
-      d.durum = "Bekliyor"; d.cevapTarihi = ""; d.cevapBelgeSayisi = ""; d.synced = false; save(); dlg.close(); render(); afterChange(d);
+      d.durum = "Bekliyor"; d.cevapTarihi = ""; d.cevapBelgeSayisi = ""; touch(d); save(); dlg.close(); render(); afterChange(d);
     };
     $("dDel").onclick = function () {
-      if (!ask("Bu kayıt silinsin mi?", d.belgeSayisi + "\n(Google tablosundaki satır silinmez.)")) return;
-      docs = docs.filter(function (x) { return x !== d; }); save(); dlg.close(); render(); scheduleAll();
+      if (!ask("Bu kayıt silinsin mi?", d.belgeSayisi + "\n(Eşitlenen diğer telefonlarda da silinir.)")) return;
+      d.durum = "Silindi"; touch(d); save(); dlg.close(); render(); afterChange(d);
     };
     dlg.showModal();
   }
@@ -375,30 +381,69 @@
   function rowOf(d) {
     return { belgeSayisi: d.belgeSayisi, idare: d.idare, kod: d.kod, pin: d.pin, adres: d.adres,
       gelisTarihi: d.gelisTarihi, sureGun: d.sureGun == null ? "" : d.sureGun, sonTarih: d.sonTarih || "",
-      not: d.not || "", durum: d.durum, cevapBelgeSayisi: d.cevapBelgeSayisi || "", cevapTarihi: d.cevapTarihi || "" };
+      not: d.not || "", durum: d.durum, cevapBelgeSayisi: d.cevapBelgeSayisi || "", cevapTarihi: d.cevapTarihi || "",
+      cevapKod: d.cevapKod || "", cevapPin: d.cevapPin || "", updatedAt: d.updatedAt || 0 };
   }
-  async function pushDoc(d) {
-    var r = await fetch(settings.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action: "upsert", row: rowOf(d) }) });
-    var j = await r.json();
-    if (!j || !j.ok) throw new Error((j && j.error) || "Beklenmeyen yanıt");
-    d.synced = true;
+  var syncing = false, lastSync = 0, syncErr = "";
+  function call(body) {
+    return fetch(settings.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || "Beklenmeyen yanıt"); return j; });
   }
-  async function syncPending(showToast) {
-    if (!settings.url) { if (showToast) toast("Önce Ayarlar'dan Apps Script adresini girin."); return; }
-    var pend = docs.filter(function (d) { return d.synced === false; }), ok = 0, fail = 0, lastErr = "";
-    for (var i = 0; i < pend.length; i++) {
-      try { await pushDoc(pend[i]); ok++; } catch (e) { fail++; lastErr = String(e.message || e); }
-    }
-    save(); render();
-    if (showToast || fail) toast(fail ? ok + " gönderildi, " + fail + " gönderilemedi (" + lastErr.slice(0, 50) + ")" : ok + " kayıt tabloya gönderildi.");
-    updateSyncInfo();
+  function applyRemote(r) {
+    var rec = { idare: r.idare || "", belgeSayisi: r.belgeSayisi, adres: r.adres || "", kod: r.kod || "", pin: r.pin || "",
+      gelisTarihi: r.gelisTarihi || today(), sureGun: (r.sureGun === "" || r.sureGun == null) ? null : Number(r.sureGun),
+      sonTarih: r.sonTarih || null, not: r.not || "",
+      durum: ["Bekliyor", "Cevaplandı", "Silindi"].indexOf(r.durum) >= 0 ? r.durum : "Bekliyor",
+      cevapBelgeSayisi: r.cevapBelgeSayisi || "", cevapTarihi: r.cevapTarihi || "",
+      cevapKod: r.cevapKod || "", cevapPin: r.cevapPin || "", updatedAt: Number(r.updatedAt) || 0, synced: true };
+    var l = find(r.belgeSayisi);
+    if (!l) { docs.push(rec); return true; }
+    if (rec.updatedAt > (l.updatedAt || 0)) { for (var k in rec) l[k] = rec[k]; return true; }
+    return false;
+  }
+  async function fullSync(show) {
+    if (!settings.url) { if (show) toast("Önce Ayarlar'dan Apps Script adresini girin."); updateSyncInfo(); return; }
+    if (syncing) return;
+    syncing = true;
+    var changed = false, fail = 0;
+    try {
+      var j = await call({ action: "list" });
+      var seen = {};
+      (j.rows || []).forEach(function (r) {
+        if (!r.belgeSayisi) return;
+        seen[r.belgeSayisi] = 1;
+        if (applyRemote(r)) changed = true;
+      });
+      docs.forEach(function (d) { if (!seen[d.belgeSayisi]) d.synced = false; });
+      var pend = docs.filter(function (d) { return d.synced === false; });
+      for (var i = 0; i < pend.length; i++) {
+        var d = pend[i], u = d.updatedAt;
+        try {
+          var res = await call({ action: "upsert", row: rowOf(d) });
+          if (res.skipped && res.row) { if (applyRemote(res.row)) changed = true; }
+          else if (d.updatedAt === u) d.synced = true;
+        } catch (e) { fail++; syncErr = errMsg(e); }
+      }
+      if (!fail) syncErr = "";
+      lastSync = Date.now();
+    } catch (e) {
+      syncErr = errMsg(e);
+      if (show) toast("Eşitlenemedi: " + syncErr.slice(0, 60));
+    } finally { syncing = false; }
+    save(); render(); updateSyncInfo();
+    if (changed) scheduleAll();
+    if (show && !syncErr) toast("Eşitlendi.");
   }
   function updateSyncInfo() {
+    var el = $("syncInfo"); if (!el) return;
+    if (!settings.url) { el.textContent = "Tablo bağlantısı kurulmadı; kayıtlar yalnızca bu telefonda tutuluyor."; return; }
     var n = docs.filter(function (d) { return d.synced === false; }).length;
-    $("syncInfo").textContent = settings.url ? (n ? n + " kayıt tabloya gönderilmeyi bekliyor." : "Tüm kayıtlar tabloyla eşit.") : "Tablo bağlantısı kurulmadı; kayıtlar yalnızca telefonda tutuluyor.";
+    var t = lastSync ? new Date(lastSync) : null;
+    el.textContent = (t ? "Son eşitleme: " + pad(t.getHours()) + ":" + pad(t.getMinutes()) + ". " : "Henüz eşitlenmedi. ") +
+      (n ? n + " kayıt gönderilmeyi bekliyor. " : "") + (syncErr ? "Son hata: " + syncErr.slice(0, 80) : "");
   }
-  function afterChange(d) { scheduleAll(); if (settings.url) syncPending(false); }
+  function afterChange(d) { scheduleAll(); if (settings.url) fullSync(false); }
 
   // ---------- CSV ----------
   function csv() {
@@ -407,6 +452,7 @@
     function q(v) { v = String(v == null ? "" : v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
     var lines = [head.join(",")];
     docs.forEach(function (d) {
+      if (!alive(d)) return;
       var r = rowOf(d);
       lines.push([r.belgeSayisi, r.idare, r.kod, r.pin, r.adres, r.gelisTarihi, r.sureGun, r.sonTarih, r.not, r.durum, r.cevapBelgeSayisi, r.cevapTarihi].map(q).join(","));
     });
@@ -446,10 +492,10 @@
       settings.url = $("setUrl").value.trim(); settings.gunler = $("setGunler").value.trim() || "3,1,0";
       settings.saat = $("setSaat").value || "09:00"; settings.isGunu = $("setIsGunu").checked;
       saveSettings(); $("dlgSettings").close(); toast("Ayarlar kaydedildi."); scheduleAll();
-      if (settings.url) syncPending(false);
+      if (settings.url) fullSync(false);
     };
     $("btnSync").onclick = function () {
-      settings.url = $("setUrl").value.trim(); saveSettings(); syncPending(true);
+      settings.url = $("setUrl").value.trim(); saveSettings(); fullSync(true);
     };
     $("btnTest").onclick = async function () {
       var L = ln(); if (!native() || !L) { toast("Bildirim yalnızca uygulamada çalışır."); return; }
@@ -473,10 +519,12 @@
       try { navigator.clipboard.writeText(t.value).then(function () { toast("Kopyalandı."); }, function () { document.execCommand("copy"); toast("Kopyalandı."); }); }
       catch (e) { try { document.execCommand("copy"); toast("Kopyalandı."); } catch (e2) { toast("Metni elle seçip kopyalayın."); } }
     };
-    document.addEventListener("visibilitychange", function () { if (!document.hidden) { render(); if (settings.url) syncPending(false); } });
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) { render(); if (settings.url) fullSync(false); } });
   }
 
+  window.EvrakApp = { fullSync: fullSync, docs: function () { return docs; }, settings: settings, render: render };
+  setInterval(function () { if (!document.hidden && settings.url) fullSync(false); }, 90000);
   load(); bind(); render(); markChips();
   scheduleAll();
-  if (settings.url) syncPending(false);
+  if (settings.url) fullSync(false);
 })();
