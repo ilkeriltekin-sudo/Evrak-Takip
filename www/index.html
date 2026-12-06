@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Evrak Takip</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Evrak Takip</h1>
+  <button id="btnSettings" class="icon" aria-label="Ayarlar">⚙</button>
+</header>
+
+<main>
+  <div class="actions">
+    <button id="btnIn" class="big primary">Evrak gir</button>
+    <button id="btnOut" class="big success">Cevap gir</button>
+  </div>
+
+  <div id="summary" class="summary"></div>
+
+  <nav class="chips" id="chips">
+    <button data-f="open" class="on">Açık</button>
+    <button data-f="late">Geciken</button>
+    <button data-f="done">Cevaplanan</button>
+    <button data-f="orphan">Eşleşmemiş</button>
+    <button data-f="all">Hepsi</button>
+  </nav>
+
+  <input id="search" type="search" placeholder="Ara: idare, belge sayısı, not">
+  <div id="list"></div>
+</main>
+
+<div id="toast" role="status"></div>
+
+<!-- Metin yapıştırma / okuma sonucu -->
+<dialog id="dlgPaste">
+  <form method="dialog" class="dlg">
+    <h2 id="pasteTitle">QR metnini yapıştır</h2>
+    <p class="muted">Kamera çalışmazsa telefonun QR okuyucusundaki "Metni kopyala" ile kopyaladığınız metni buraya yapıştırın.</p>
+    <textarea id="pasteText" rows="8" placeholder="Belgeyi üreten idare: ..."></textarea>
+    <div class="row">
+      <button value="cancel" class="ghost">Vazgeç</button>
+      <button id="pasteOk" value="ok" class="primary">Tamam</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Yeni evrak -->
+<dialog id="dlgNew">
+  <form method="dialog" class="dlg" id="formNew">
+    <h2>Yeni evrak</h2>
+    <div class="card" id="newInfo"></div>
+    <label>Geliş tarihi <input type="date" id="newGelis"></label>
+    <fieldset>
+      <legend>Cevap süresi</legend>
+      <label class="inline"><input type="radio" name="sureTur" value="gun" checked> Gün</label>
+      <label class="inline"><input type="radio" name="sureTur" value="tarih"> Tarih</label>
+      <label class="inline"><input type="radio" name="sureTur" value="yok"> Yok</label>
+      <input type="number" id="newGun" min="1" inputmode="numeric" placeholder="Kaç gün? (örn. 15)">
+      <input type="date" id="newTarih" hidden>
+      <p class="muted" id="newHesap"></p>
+    </fieldset>
+    <label>Not / konu <input type="text" id="newNot" placeholder="İsteğe bağlı"></label>
+    <div class="row">
+      <button value="cancel" class="ghost">Vazgeç</button>
+      <button id="newOk" value="ok" class="primary">Kaydet</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Cevap eşleştirme -->
+<dialog id="dlgMatch">
+  <form method="dialog" class="dlg">
+    <h2>Cevabı eşleştir</h2>
+    <div class="card" id="matchInfo"></div>
+    <p class="muted">Bu cevap hangi evraka ait?</p>
+    <div id="matchList" class="matchlist"></div>
+    <div class="row">
+      <button value="cancel" class="ghost">Vazgeç</button>
+      <button id="matchSaveOrphan" value="orphan" class="ghost">Eşleştirmeden kaydet</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Ayrıntı -->
+<dialog id="dlgDetail">
+  <form method="dialog" class="dlg" id="detail"></form>
+</dialog>
+
+<!-- Ayarlar -->
+<dialog id="dlgSettings">
+  <form method="dialog" class="dlg">
+    <h2>Ayarlar</h2>
+    <label>Google Apps Script adresi (tabloya yazmak için)
+      <input type="url" id="setUrl" placeholder="https://script.google.com/macros/s/.../exec">
+    </label>
+    <label>Hatırlatma günleri (son tarihten önce, virgülle)
+      <input type="text" id="setGunler" placeholder="3,1,0">
+    </label>
+    <label>Hatırlatma saati <input type="time" id="setSaat"></label>
+    <label class="inline"><input type="checkbox" id="setIsGunu"> Cevap süresini yalnızca iş günü say (hafta sonları sayılmaz; resmi tatiller hesaba katılmaz)</label>
+    <div class="row wrap">
+      <button type="button" id="btnTest" class="ghost">Deneme bildirimi</button>
+      <button type="button" id="btnExact" class="ghost">Alarm izni</button>
+      <button type="button" id="btnSync" class="ghost">Tabloyla eşitle</button>
+      <button type="button" id="btnCsv" class="ghost">CSV göster</button>
+    </div>
+    <p class="muted" id="syncInfo"></p>
+    <div class="row">
+      <button value="cancel" class="ghost">Kapat</button>
+      <button id="setOk" value="ok" class="primary">Kaydet</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgCsv">
+  <form method="dialog" class="dlg">
+    <h2>CSV</h2>
+    <textarea id="csvText" rows="10" readonly></textarea>
+    <div class="row">
+      <button type="button" id="csvCopy" class="ghost">Kopyala</button>
+      <button value="cancel" class="primary">Kapat</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="parser.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

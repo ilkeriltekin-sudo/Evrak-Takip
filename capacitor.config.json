@@ -1,0 +1,8 @@
+{
+  "appId": "com.evrak.takip",
+  "appName": "Evrak Takip",
+  "webDir": "www",
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}
