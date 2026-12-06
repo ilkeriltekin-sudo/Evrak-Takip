@@ -118,9 +118,17 @@
 
   // ---------- Tarama ----------
   var Scanner = null;
+  var pluginErr = "";
   function plugin(name) {
-    try { return window.Capacitor && window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin(name) : null; }
-    catch (e) { return null; }
+    var C = window.Capacitor;
+    if (!C) { pluginErr = "Capacitor yok"; return null; }
+    try { if (C.Plugins && C.Plugins[name]) return C.Plugins[name]; } catch (e) { pluginErr = errMsg(e); }
+    try {
+      if (typeof C.registerPlugin === "function") return C.registerPlugin(name);
+      pluginErr = "registerPlugin yok";
+    } catch (e) { pluginErr = errMsg(e); }
+    try { pluginErr += " [kayıtlı: " + Object.keys(C.Plugins || {}).join(",") + "]"; } catch (e) {}
+    return null;
   }
   function errMsg(e) {
     if (!e) return "bilinmeyen hata";
@@ -131,7 +139,7 @@
     Scanner = Scanner || plugin("BarcodeScanner");
     var isNat = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
     if (!isNat) why = "uygulama kipinde çalışmıyor";
-    else if (!Scanner) why = "tarayıcı eklentisi bulunamadı";
+    else if (!Scanner) why = "tarayıcı eklentisi bulunamadı " + pluginErr;
     else {
       try {
         try {
