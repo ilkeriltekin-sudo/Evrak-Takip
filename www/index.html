@@ -13,23 +13,40 @@
 </header>
 
 <main>
-  <div class="actions">
-    <button id="btnIn" class="big primary">Evrak gir</button>
-    <button id="btnOut" class="big success">Cevap gir</button>
-  </div>
-
-  <div id="summary" class="summary"></div>
-
-  <nav class="chips" id="chips">
-    <button data-f="open" class="on">Açık</button>
-    <button data-f="late">Geciken</button>
-    <button data-f="done">Cevaplanan</button>
-    <button data-f="orphan">Eşleşmemiş</button>
-    <button data-f="all">Hepsi</button>
+  <nav class="tabs" id="tabs">
+    <button data-tab="e" class="on">Evraklar</button>
+    <button data-tab="g">Görevlendirmeler</button>
   </nav>
 
-  <input id="search" type="search" placeholder="Ara: idare, belge sayısı, not">
-  <div id="list"></div>
+  <section id="viewE">
+    <div class="actions">
+      <button id="btnIn" class="big primary">Evrak gir</button>
+      <button id="btnOut" class="big success">Cevap gir</button>
+    </div>
+    <div id="summary" class="summary"></div>
+    <nav class="chips" id="chips">
+      <button data-f="open" class="on">Açık</button>
+      <button data-f="late">Geciken</button>
+      <button data-f="done">Cevaplanan</button>
+      <button data-f="orphan">Eşleşmemiş</button>
+      <button data-f="all">Hepsi</button>
+    </nav>
+    <input id="search" type="search" placeholder="Ara: idare, belge sayısı, kişi, not">
+    <div id="list"></div>
+  </section>
+
+  <section id="viewG" hidden>
+    <input id="gsearch" type="search" placeholder="Ara: görev, kişi, belge sayısı, not">
+    <nav class="chips" id="gchips">
+      <button data-f="all" class="on">Hepsi</button>
+      <button data-f="sureli">Süreli</button>
+      <button data-f="suresiz">Süresiz</button>
+      <button data-f="dolan">Süresi dolan</button>
+      <button data-f="bitti">Bitenler</button>
+    </nav>
+    <div id="glist"></div>
+    <button id="btnGNew" class="big purple wide">Görevlendirme ekle</button>
+  </section>
 </main>
 
 <div id="toast" role="status"></div>
@@ -53,7 +70,7 @@
     <h2>Yeni evrak</h2>
     <div class="card" id="newInfo"></div>
     <label>Geliş tarihi <input type="date" id="newGelis"></label>
-    <fieldset>
+    <fieldset id="fsSure">
       <legend>Cevap süresi</legend>
       <label class="inline"><input type="radio" name="sureTur" value="gun" checked> Gün</label>
       <label class="inline"><input type="radio" name="sureTur" value="tarih"> Tarih</label>
@@ -62,6 +79,8 @@
       <input type="date" id="newTarih" hidden>
       <p class="muted" id="newHesap"></p>
     </fieldset>
+    <div id="newTekrarHost"></div>
+    <div id="newIlgiliHost"></div>
     <label>Not / konu <input type="text" id="newNot" placeholder="İsteğe bağlı"></label>
     <div class="row">
       <button value="cancel" class="ghost">Vazgeç</button>
@@ -84,9 +103,26 @@
   </form>
 </dialog>
 
-<!-- Ayrıntı -->
+<!-- Evrak ayrıntısı -->
 <dialog id="dlgDetail">
   <form method="dialog" class="dlg" id="detail"></form>
+</dialog>
+
+<!-- Görevlendirme (yeni ve ayrıntı) -->
+<dialog id="dlgGorev">
+  <form method="dialog" class="dlg" id="gform"></form>
+</dialog>
+
+<!-- Tarih sorusu (Uzat) -->
+<dialog id="dlgDate">
+  <form method="dialog" class="dlg">
+    <h2 id="dateTitle">Tarih</h2>
+    <input type="date" id="dateInput">
+    <div class="row">
+      <button value="cancel" class="ghost">Vazgeç</button>
+      <button id="dateOk" value="ok" class="primary">Tamam</button>
+    </div>
+  </form>
 </dialog>
 
 <!-- Ayarlar -->
@@ -101,6 +137,17 @@
     </label>
     <label>Hatırlatma saati <input type="time" id="setSaat"></label>
     <label class="inline"><input type="checkbox" id="setIsGunu"> Cevap süresini yalnızca iş günü say (hafta sonları sayılmaz; resmi tatiller hesaba katılmaz)</label>
+
+    <fieldset>
+      <legend>Personel</legend>
+      <div id="peopleList"></div>
+      <div class="row addrow">
+        <input type="text" id="pAd" placeholder="Ad soyad" autocomplete="off">
+        <button type="button" id="pAdd" class="primary">Ekle</button>
+      </div>
+      <p class="muted">Silinen kişinin adı eski evraklarda kalır, yeni kayıtlarda seçilemez.</p>
+    </fieldset>
+
     <div class="row wrap">
       <button type="button" id="btnTest" class="ghost">Deneme bildirimi</button>
       <button type="button" id="btnExact" class="ghost">Alarm izni</button>
@@ -126,7 +173,15 @@
   </form>
 </dialog>
 
+<datalist id="roller">
+  <option value="Başkan"></option>
+  <option value="Üye"></option>
+  <option value="Raportör"></option>
+  <option value="Yedek üye"></option>
+</datalist>
+
 <script src="parser.js"></script>
+<script src="rules.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
