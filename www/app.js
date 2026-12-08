@@ -342,12 +342,67 @@
   function pasteText(title) {
     return new Promise(function (resolve) {
       var dlg = $("dlgPaste"); $("pasteTitle").textContent = title; $("pasteText").value = "";
+      $("imgPick").hidden = !window.jsQR; $("imgInfo").textContent = ""; $("pasteImg").value = "";
       var done = false;
       function fin(v) { if (done) return; done = true; $("pasteOk").onclick = null; dlg.onclose = null; resolve(v); }
-      $("pasteOk").onclick = function (e) { e.preventDefault(); var v = $("pasteText").value; dlg.close(); fin(v); };
+      $("pasteOk").onclick = function (e) { e.preventDefault(); var v = $("pasteText").value; fin(v); dlg.close(); };
+      $("pasteManual").onclick = function () { fin("__MANUAL__"); dlg.close(); };
       dlg.onclose = function () { fin(null); };
       dlg.showModal();
     });
+  }
+  function decodeImage(file) {
+    if (!file || !window.jsQR) return;
+    $("imgInfo").textContent = "Okunuyor...";
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      var best = null, any = null;
+      [1, 0.5, 2, 0.35].forEach(function (sc) {
+        if (best) return;
+        var w = Math.round(img.width * sc), h = Math.round(img.height * sc);
+        if (w < 60 || h < 60 || w > 5000) return;
+        var c = document.createElement("canvas"); c.width = w; c.height = h;
+        var x = c.getContext("2d"); x.drawImage(img, 0, 0, w, h);
+        for (var n = 0; n < 6 && !best; n++) {
+          var id = x.getImageData(0, 0, w, h);
+          var r = window.jsQR(id.data, w, h, { inversionAttempts: "attemptBoth" });
+          if (!r || !r.data) break;
+          if (P.isValid(P.parseQr(r.data))) best = r.data;
+          else {
+            any = any || r.data;
+            var L = r.location, xs = [L.topLeftCorner, L.topRightCorner, L.bottomLeftCorner, L.bottomRightCorner];
+            var x0 = Math.min.apply(null, xs.map(function (p) { return p.x; })), x1 = Math.max.apply(null, xs.map(function (p) { return p.x; }));
+            var y0 = Math.min.apply(null, xs.map(function (p) { return p.y; })), y1 = Math.max.apply(null, xs.map(function (p) { return p.y; }));
+            x.fillStyle = "#fff"; x.fillRect(x0 - 6, y0 - 6, x1 - x0 + 12, y1 - y0 + 12);
+          }
+        }
+      });
+      URL.revokeObjectURL(url);
+      if (best) { $("pasteText").value = best; $("imgInfo").textContent = "QR okundu. Tamam'a basın."; }
+      else if (any) { $("pasteText").value = any; $("imgInfo").textContent = "Yalnızca belge bilgisi içermeyen bir QR bulundu. Belgenin doğrulama QR'ını ayrıca kesip deneyin."; }
+      else $("imgInfo").textContent = "Görüntüde QR bulunamadı. QR'ı daha büyük ve net kesip deneyin.";
+    };
+    img.onerror = function () { $("imgInfo").textContent = "Görüntü açılamadı."; };
+    img.src = url;
+  }
+  function askManual(cb) {
+    var dlg = $("dlgManual");
+    ["mIdare", "mNo", "mKod", "mPin"].forEach(function (i) { $(i).value = ""; });
+    $("mOk").onclick = function (e) {
+      e.preventDefault();
+      var no = $("mNo").value.trim();
+      if (!no) { toast("Belge sayısı / evrak no yazın."); return; }
+      dlg.close();
+      cb({ idare: $("mIdare").value.trim() || "—", belgeSayisi: no, kod: $("mKod").value.trim(), pin: $("mPin").value.trim(), adres: "" });
+    };
+    dlg.showModal();
+  }
+  // QR metni: "__MANUAL__" ise elle giris, gecersizse elle girmeyi sorar. Sonuc: p veya null
+  function resolveInput(text, cb) {
+    if (text === "__MANUAL__") { askManual(cb); return; }
+    var p = P.parseQr(text);
+    if (P.isValid(p)) { cb(p); return; }
+    if (ask("Bu QR bir e-belge doğrulama kodu içermiyor.", "Evrakı elle girmek ister misiniz?")) askManual(cb);
   }
   function askDate(title, initial) {
     return new Promise(function (resolve) {
@@ -367,12 +422,12 @@
   // ---------- Evrak gir ----------
   async function evrakGir() {
     var text = await scanText(); if (!text) return;
-    var p = P.parseQr(text);
-    if (!P.isValid(p)) { toast("Bu QR bir e-belge doğrulama kodu gibi görünmüyor."); return; }
-    var ex = find(p.belgeSayisi);
-    if (ex && alive(ex)) { toast("Bu belge zaten kayıtlı."); openDetail(ex.belgeSayisi); return; }
-    if (ex) docs = docs.filter(function (x) { return x !== ex; });
-    askNew(p);
+    resolveInput(text, function (p) {
+      var ex = find(p.belgeSayisi);
+      if (ex && alive(ex)) { toast("Bu belge zaten kayıtlı."); openDetail(ex.belgeSayisi); return; }
+      if (ex) docs = docs.filter(function (x) { return x !== ex; });
+      askNew(p);
+    });
   }
 
   function askNew(p) {
@@ -453,13 +508,13 @@
   // ---------- Cevap gir ----------
   async function cevapGir() {
     var text = await scanText(); if (!text) return;
-    var p = P.parseQr(text);
-    if (!P.isValid(p)) { toast("Bu QR bir e-belge doğrulama kodu gibi görünmüyor."); return; }
-    var used = isReplyUsed(p.belgeSayisi);
-    if (used) { toast("Bu cevap zaten bir evraka bağlı."); openDetail(used.belgeSayisi); return; }
-    var own = find(p.belgeSayisi);
-    if (own && alive(own)) { toast("Bu bir gelen evrak; cevap değil."); openDetail(own.belgeSayisi); return; }
-    askMatch(p, -1);
+    resolveInput(text, function (p) {
+      var used = isReplyUsed(p.belgeSayisi);
+      if (used) { toast("Bu cevap zaten bir evraka bağlı."); openDetail(used.belgeSayisi); return; }
+      var own = find(p.belgeSayisi);
+      if (own && alive(own)) { toast("Bu bir gelen evrak; cevap değil."); openDetail(own.belgeSayisi); return; }
+      askMatch(p, -1);
+    });
   }
   function askMatch(p, orphanIndex) {
     var open = docs.filter(isOpen), dlg = $("dlgMatch"), sel = open.length === 1 ? open[0].belgeSayisi : null;
@@ -505,6 +560,35 @@
     dlg.showModal();
   }
 
+  // ---------- WhatsApp metni ----------
+  function kalanMetni(k) {
+    if (k === null) return "";
+    if (k < 0) return " (" + (-k) + " gün gecikti)";
+    if (k === 0) return " (bugün son gün)";
+    return " (" + k + " gün kaldı)";
+  }
+  function evrakMesaj(d) {
+    var k = kalan(d), k0 = k !== null && k < 0;
+    var who = (d.ilgili || []).length ? "Sayın " + d.ilgili.join(", ") + "," : "Merhaba,";
+    return who + "\n\n" + (k0 ? "Aşağıdaki evrakın cevap süresi geçmiştir." : "Aşağıdaki evrakın cevap süresi yaklaşmaktadır.") + "\n\n" +
+      "Gönderen: " + (d.idare || "—") + "\nBelge sayısı: " + d.belgeSayisi + "\n" +
+      (d.not ? "Konu: " + d.not + "\n" : "") +
+      "Son cevap tarihi: " + tr(d.sonTarih) + kalanMetni(k) + "\n" +
+      (d.tekrar ? "Tekrar: " + R.tekrarMetni(d.tekrar) + "\n" : "") +
+      "\nBilgilerinize.";
+  }
+  function gorevMesaj(g) {
+    var k = gKalan(g), k0 = k !== null && k < 0;
+    var who = gNames(g).length ? "Sayın " + gNames(g).join(", ") + "," : "Merhaba,";
+    return who + "\n\n" + (k0 ? "Aşağıdaki görevlendirmenin süresi dolmuştur." : "Aşağıdaki görevlendirmenin bitiş tarihi yaklaşmaktadır.") + "\n\n" +
+      "Görev: " + g.ad + "\n" + (g.dayanak && g.dayanak.belgeSayisi ? "Dayanak evrak: " + g.dayanak.belgeSayisi + "\n" : "") +
+      "Bitiş tarihi: " + tr(g.bitis) + kalanMetni(k) + "\n" + (g.not ? "Not: " + g.not + "\n" : "") +
+      "\nBilgilerinize.";
+  }
+  function showMsg(text) {
+    $("msgText").value = text; $("dlgMsg").showModal();
+  }
+
   // ---------- Evrak ayrintisi ----------
   function openDetail(no) {
     var d = find(no); if (!d) return;
@@ -527,6 +611,7 @@
       (open ? "<label>Son tarihi değiştir <input type='date' id='dSon' value='" + esc(d.sonTarih || "") + "'></label><div id='dTekrar'></div>" : "") +
       (hist ? "<fieldset><legend>Cevap geçmişi</legend><div class='hist'>" + hist + "</div></fieldset>" : "") +
       "<div class='row wrap'>" +
+      (open ? "<button type='button' id='dMsg' class='ghost'>WhatsApp metni</button>" : "") +
       (d.adres ? "<button type='button' id='dOpen' class='ghost'>Doğrulama sayfası</button>" : "") +
       (open ? "<button type='button' id='dDone' class='ghost'>" + (rec ? "Bu dönemi cevaplandı say" : "Cevaplandı yap") + "</button>" : "<button type='button' id='dReopen' class='ghost'>Tekrar aç</button>") +
       (open && rec ? "<button type='button' id='dSkip' class='ghost'>Bu dönemi atla</button><button type='button' id='dStop' class='ghost'>Tekrarı bitir</button>" : "") +
@@ -547,6 +632,7 @@
       }
       touch(d); save(); dlg.close(); render(); afterChange();
     };
+    if ($("dMsg")) $("dMsg").onclick = function () { showMsg(evrakMesaj(d)); };
     if ($("dOpen")) $("dOpen").onclick = function () { window.open(d.adres, "_blank"); };
     if ($("dDone")) $("dDone").onclick = function () {
       if (!ask(rec ? "Bu dönem cevaplandı sayılsın mı?" : "Cevaplandı olarak işaretlensin mi?", "Cevap belgesi okutulmadan işaretlenecek.")) return;
@@ -593,6 +679,7 @@
       (g ? "<div class='row wrap'>" + (g.sureli ? "<button type='button' id='gUzat' class='ghost'>Uzat</button>" : "") +
         (g.durum === "Açık" ? "<button type='button' id='gBitir' class='ghost'>Bitir</button>" : "<button type='button' id='gAc' class='ghost'>Tekrar aç</button>") +
         (g.sureli && g.durum === "Açık" ? "<button type='button' id='gSuresiz' class='ghost'>Süresiz yap</button>" : "") +
+        (g.sureli ? "<button type='button' id='gMsg' class='ghost'>WhatsApp metni</button>" : "") +
         (dayanak && dayanak.adres ? "<button type='button' id='gDogru' class='ghost'>Doğrulama sayfası</button>" : "") +
         "<button type='button' id='gSil' class='ghost danger'>Sil</button></div>" : "") +
       "<div class='row'><button value='cancel' class='ghost'>Kapat</button><button type='button' id='gSave' class='purple primary' style='background:var(--purple);border-color:var(--purple)'>Kaydet</button></div>";
@@ -612,9 +699,9 @@
     $("gTur").onchange = turGoster; $("gBit").oninput = turGoster; $("gAkis").oninput = turGoster;
     $("gQr").onclick = async function () {
       var text = await scanText(); if (!text) return;
-      var p = P.parseQr(text);
-      if (!P.isValid(p)) { toast("Bu QR bir e-belge doğrulama kodu gibi görünmüyor."); return; }
-      dayanak = { belgeSayisi: p.belgeSayisi, kod: p.kod, pin: p.pin, idare: p.idare, adres: p.adres }; dayYaz();
+      resolveInput(text, function (p) {
+        dayanak = { belgeSayisi: p.belgeSayisi, kod: p.kod, pin: p.pin, idare: p.idare, adres: p.adres }; dayYaz();
+      });
     };
     $("gSave").onclick = function () {
       var ad = $("gAd").value.trim(), sureli = document.querySelector("input[name=gtur]:checked").value === "sureli";
@@ -641,6 +728,7 @@
         if (!ask("Süresiz yapılsın mı?", "Ana listeden kalkar, görevlendirmeler sayfasında durur.")) return;
         g.sureli = false; g.bitis = ""; touch(g); save(); dlg.close(); render(); afterChange();
       };
+      if ($("gMsg")) $("gMsg").onclick = function () { showMsg(gorevMesaj(g)); };
       if ($("gDogru")) $("gDogru").onclick = function () { window.open(dayanak.adres, "_blank"); };
       $("gSil").onclick = function () {
         if (!ask("Görevlendirme silinsin mi?", g.ad + "\n(Eşitlenen diğer telefonlarda da silinir.)")) return;
@@ -872,6 +960,11 @@
     document.querySelectorAll("#tabs button").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-tab") === t); });
   }
   function bind() {
+    $("pasteImg").onchange = function () { decodeImage(this.files[0]); };
+    $("dlgPaste").addEventListener("paste", function (e) {
+      var items = (e.clipboardData && e.clipboardData.items) || [];
+      for (var i = 0; i < items.length; i++) if (items[i].type.indexOf("image") === 0) { e.preventDefault(); decodeImage(items[i].getAsFile()); return; }
+    });
     $("btnIn").onclick = evrakGir;
     $("btnOut").onclick = cevapGir;
     $("btnGNew").onclick = function () { openGorev(null); };
@@ -933,6 +1026,12 @@
         else { await L.changeExactNotificationSetting(); }
       } catch (e) { toast("Bu telefonda ayrıca izin gerekmiyor olabilir."); }
     };
+    $("msgCopy").onclick = function () {
+      var t = $("msgText"); t.select();
+      try { navigator.clipboard.writeText(t.value).then(function () { toast("Kopyalandı."); }, function () { document.execCommand("copy"); toast("Kopyalandı."); }); }
+      catch (e) { try { document.execCommand("copy"); toast("Kopyalandı."); } catch (e2) { toast("Metni elle seçip kopyalayın."); } }
+    };
+    $("msgWa").onclick = function () { window.open("https://wa.me/?text=" + encodeURIComponent($("msgText").value), "_blank"); };
     $("btnCsv").onclick = function () { $("csvText").value = csv(); $("dlgCsv").showModal(); };
     $("csvCopy").onclick = function () {
       var t = $("csvText"); t.select();
@@ -943,7 +1042,7 @@
   }
 
   window.EvrakApp = {
-    fullSync: fullSync, render: render, advanceDoc: advanceDoc, buildNotifications: buildNotifications,
+    fullSync: fullSync, render: render, advanceDoc: advanceDoc, buildNotifications: buildNotifications, evrakMesaj: evrakMesaj, gorevMesaj: gorevMesaj,
     state: function () { return { docs: docs, people: people, gorevler: gorevler, orphans: orphans }; },
     settings: settings, setTab: setTab
   };

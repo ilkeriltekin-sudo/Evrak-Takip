@@ -57,9 +57,32 @@
     <h2 id="pasteTitle">QR metnini yapıştır</h2>
     <p class="muted">Kamera çalışmazsa telefonun QR okuyucusundaki "Metni kopyala" ile kopyaladığınız metni buraya yapıştırın.</p>
     <textarea id="pasteText" rows="8" placeholder="Belgeyi üreten idare: ..."></textarea>
+    <div class="imgpick" id="imgPick" hidden>
+      <label class="muted">Ya da ekran görüntüsü: bu kutuya Ctrl+V ile yapıştırın veya dosya seçin
+        <input type="file" id="pasteImg" accept="image/*">
+      </label>
+      <p class="muted" id="imgInfo"></p>
+    </div>
     <div class="row">
       <button value="cancel" class="ghost">Vazgeç</button>
+      <button type="button" id="pasteManual" class="ghost">Elle gir</button>
       <button id="pasteOk" value="ok" class="primary">Tamam</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Elle giriş -->
+<dialog id="dlgManual">
+  <form method="dialog" class="dlg">
+    <h2>Evrakı elle gir</h2>
+    <p class="muted">QR'ında belge bilgisi olmayan evraklar için.</p>
+    <label>Gönderen idare<input type="text" id="mIdare"></label>
+    <label>Belge sayısı / evrak no (zorunlu)<input type="text" id="mNo" placeholder="Örn. E-12345678-100-1234"></label>
+    <label>Doğrulama kodu<input type="text" id="mKod" placeholder="İsteğe bağlı"></label>
+    <label>Pin<input type="text" id="mPin" placeholder="İsteğe bağlı"></label>
+    <div class="row">
+      <button value="cancel" class="ghost">Vazgeç</button>
+      <button id="mOk" value="ok" class="primary">Devam</button>
     </div>
   </form>
 </dialog>
@@ -158,6 +181,19 @@
     <div class="row">
       <button value="cancel" class="ghost">Kapat</button>
       <button id="setOk" value="ok" class="primary">Kaydet</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgMsg">
+  <form method="dialog" class="dlg">
+    <h2>WhatsApp metni</h2>
+    <textarea id="msgText" rows="11"></textarea>
+    <p class="muted">Metni göndermeden önce düzenleyebilirsiniz.</p>
+    <div class="row wrap">
+      <button type="button" id="msgCopy" class="primary">Kopyala</button>
+      <button type="button" id="msgWa" class="success">WhatsApp'ta aç</button>
+      <button value="cancel" class="ghost">Kapat</button>
     </div>
   </form>
 </dialog>
